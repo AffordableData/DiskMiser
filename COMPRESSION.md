@@ -9,6 +9,21 @@ Both modes check every file against the original after writing. The overall perc
 
 For a folder full of archives or scanned documents, a new ZIP may save very little space. Check the final sizes. Trashing the source can leave both copies occupying disk space until the trash is emptied.
 
+## Verification speed
+
+Starting in 0.7.1, DiskMiser can check up to eight files at once. It decodes each ZIP entry, compares the contents byte for byte with the source and reads to the end to check the CRC. It also checks names, file sizes, types and folder contents. A failed check prevents publication and keeps the originals.
+
+The table shows **verification time alone** for Fast ZIP on a Windows PC with a Samsung 980 PRO NVMe SSD. Each figure is the median of five release runs after one warm-up, using disposable synthetic files. The files were identical across versions. Each version created its own archive.
+
+| Source | 0.7.0 | 0.7.1 | Speedup |
+| --- | ---: | ---: | ---: |
+| 22 CSV files, 800 MiB total | 3.425 s | 0.462 s | 7.4× |
+| 3,072 small files in 384 folders, 16.1 MiB total | 0.585 s | 0.126 s | 4.6× |
+| Four files stored without compression, 128 MiB total | 0.089 s | 0.038 s | 2.3× |
+| One 128 MiB CSV | 0.551 s | 0.376 s | 1.5× |
+
+One large file uses a single decoder. It benefits from the faster DEFLATE implementation. Folders with several large files can also use multiple cores. Results depend on storage speed, available cores, filesystem caching and other disk activity.
+
 ## Why the default is ZIP
 
 The Windows comparison used a Samsung 980 PRO NVMe drive, with 16 logical processors available and up to 12 workers in DiskMiser. All runs used the same 264.13 MiB of synthetic data. The 3,086 files consisted of 3,072 small binary files with PDF extensions, seven existing DEFLATE ZIPs containing pseudorandom data and seven small JSON files. Each small binary file was 44 KiB. Two-thirds were nearly incompressible. The last quarter of each remaining file was repetitive. The seven ZIPs accounted for about half of the input bytes. The experiment measured this specific workload with warm filesystem caches. Real PDF contents, filesystem overhead and compression ratios vary.
@@ -28,6 +43,8 @@ Creation times exclude verification. DiskMiser averages come from three paired R
 
 ## Implementation and tests
 
-The writer uses [Rayon](https://docs.rs/rayon/) to prepare ordered groups of small files and [flate2](https://docs.rs/flate2/) with the Rust miniz_oxide backend. Each batch has at most 256 items and 16 MiB of source data. The final ZIP writer copies the prepared payloads in order and assigns headers at their output offsets. Files over 2 MiB stream directly. A single large file therefore benefits less from parallelism. ZIP directory metadata still grows with the entry count.
+The writer uses [Rayon](https://docs.rs/rayon/) to prepare ordered groups of small files and [flate2](https://docs.rs/flate2/) with the [zlib-rs](https://docs.rs/zlib-rs/) backend. Each batch has at most 256 items and 16 MiB of source data. The final ZIP writer copies the prepared payloads in order and assigns headers at their output offsets. Files over 2 MiB stream directly. Verification workers share the ZIP directory index and use independent buffered readers. ZIP directory metadata still grows with the entry count.
 
 Run `cargo test --release --locked --lib archive::` from the source tree to check round trips, mixed compression modes, ZIP64 offsets and entry counts, change detection, cancellation, destination conflicts and the verification requirement before recycling.
+
+Run `cargo test --release --locked --lib archive::benchmark::measure_verification -- --ignored --nocapture` to time the four workloads above. The optional `archive::benchmark::verify_large_archive` test uses the same command with that test name and requires 25 GiB of free space. Both tests create temporary files under `target` and leave the system trash alone.

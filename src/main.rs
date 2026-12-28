@@ -627,13 +627,33 @@ impl App {
                 self.filter = Filter::default();
             }
             self.clear_selection()
-        } else if chord(Key::ArrowLeft).is_some_and(|m| m.alt) {
+        } else if chord(Key::ArrowLeft).is_some_and(|m| m.alt)
+            || history_click(ctx, eframe::egui::PointerButton::Middle)
+            || history_click(ctx, eframe::egui::PointerButton::Extra1)
+        {
             self.previous()
-        } else if chord(Key::ArrowRight).is_some_and(|m| m.alt) {
+        } else if chord(Key::ArrowRight).is_some_and(|m| m.alt)
+            || history_click(ctx, eframe::egui::PointerButton::Extra2)
+        {
             self.next()
         }
     }
 }
+
+fn history_click(ctx: &Context, button: eframe::egui::PointerButton) -> bool {
+    // Keep clicks inside floating windows (e.g. Operations) local to them.
+    let pos = ctx.input(|i| {
+        i.pointer
+            .button_clicked(button)
+            .then(|| i.pointer.interact_pos())
+            .flatten()
+    });
+    pos.is_some_and(|pos| {
+        ctx.layer_id_at(pos)
+            .is_none_or(|layer| layer.order == eframe::egui::Order::Background)
+    })
+}
+
 impl eframe::App for App {
     fn update(&mut self, ctx: &Context, _: &mut eframe::Frame) {
         self.update_tasks(ctx);
@@ -665,6 +685,53 @@ impl eframe::App for App {
 mod tests {
     use super::*;
     use eframe::egui::{Event, Modifiers, RawInput};
+
+    #[test]
+    fn mouse_history_respects_dialogs_and_moves_one_step_per_click() {
+        use eframe::egui::{PointerButton, pos2};
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("first/deeper")).unwrap();
+        let tree = scan::scan(dir.path(), &Control::default()).unwrap();
+        let first = tree.children(0)[0];
+        let deeper = tree.children(first)[0];
+        let ctx = Context::default();
+        let mut app = App::default();
+        app.navigate(first);
+        app.navigate(deeper);
+        let click = |app: &mut App, button| {
+            let pos = pos2(60., 90.);
+            for pressed in [true, false] {
+                let input = RawInput {
+                    events: vec![
+                        Event::PointerMoved(pos),
+                        Event::PointerButton {
+                            pos,
+                            button,
+                            pressed,
+                            modifiers: Modifiers::NONE,
+                        },
+                    ],
+                    ..Default::default()
+                };
+                let _ = ctx.run(input, |ctx| {
+                    app.shortcuts(ctx, &tree);
+                    eframe::egui::CentralPanel::default().show(ctx, |_| {});
+                });
+            }
+        };
+        app.dialog = Some(Dialog::Skipped);
+        click(&mut app, PointerButton::Middle);
+        assert_eq!(app.folder, deeper);
+        app.dialog = None;
+        click(&mut app, PointerButton::Middle);
+        assert_eq!(app.folder, first);
+        click(&mut app, PointerButton::Extra1);
+        assert_eq!(app.folder, 0);
+        click(&mut app, PointerButton::Middle);
+        assert_eq!(app.folder, 0);
+        click(&mut app, PointerButton::Extra2);
+        assert_eq!(app.folder, first);
+    }
 
     #[cfg(windows)]
     #[test]

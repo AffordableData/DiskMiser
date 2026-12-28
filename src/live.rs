@@ -147,6 +147,7 @@ impl Drop for Task {
 }
 #[derive(Default)]
 pub struct Live {
+    pub palette: treemap::Palette,
     pub monitor: Option<Monitor>,
     task: Option<Task>,
     manual: Vec<PathBuf>,
@@ -155,6 +156,12 @@ pub struct Live {
     pub last_change: Option<(String, Instant)>,
 }
 impl Live {
+    pub fn pause(&mut self) {
+        *self = Self {
+            palette: std::mem::take(&mut self.palette),
+            ..Default::default()
+        };
+    }
     pub fn flash(&self, id: Id) -> f32 {
         self.flashes.get(&id).map_or(0., |ts| {
             (1. - ts.elapsed().as_secs_f32() / FLASH.as_secs_f32()).max(0.)

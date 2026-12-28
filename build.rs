@@ -40,7 +40,7 @@ fn main() {
         .set_icon(path.to_str().unwrap())
         .set("FileDescription", "DiskMiser storage explorer")
         .set("ProductName", "DiskMiser")
-        .set("CompanyName", "Lighter Journeys")
+        .set("CompanyName", "AffordableData")
         .set(
             "LegalCopyright",
             "Copyright (c) 2026 DiskMiser contributors",

@@ -12,17 +12,17 @@ from third_party_notices import ROOT, OUTPUT, generate
 PACKAGE = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["package"]
 VERSION = PACKAGE["version"]
 REPO = PACKAGE["repository"]
-IDENTIFIER = "LighterJourneys.DiskMiser"
+IDENTIFIER = "AffordableData.DiskMiser"
 SCHEMA = "1.28.0"
 
 
 def write_manifests(dest, asset, digest):
-    folder = dest / "manifests" / "l" / "LighterJourneys" / "DiskMiser" / VERSION
+    folder = dest / "manifests" / "a" / "AffordableData" / "DiskMiser" / VERSION
     folder.mkdir(parents=True, exist_ok=True)
     manifests = {
         "version": ("", "DefaultLocale: en-US"),
         "defaultLocale": (".locale.en-US", f"""PackageLocale: en-US
-Publisher: Lighter Journeys
+Publisher: AffordableData
 PublisherUrl: {REPO.rsplit('/', 1)[0]}
 PublisherSupportUrl: {REPO}/issues
 PackageName: DiskMiser

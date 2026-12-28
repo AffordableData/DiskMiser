@@ -2,9 +2,11 @@
 
 Find out what's filling a drive, zoom into the largest folders and decide what to keep. DiskMiser pairs an interactive treemap with a read-only command-line tool. Both use the same Rust scanner.
 
+![DiskMiser demo showing how to explore Downloads, inspect an installer, select two files totaling 39.8 GiB, review the trash confirmation and go back](https://raw.githubusercontent.com/AffordableData/DiskMiser/main/docs/diskmiser.gif)
+
 ## Get DiskMiser
 
-**[Download the Windows x64 ZIP](https://github.com/lighterjourneys/DiskMiser/releases/latest)** from GitHub Releases. Extract the ZIP, then open `DiskMiser.exe`. The same folder contains `diskmiser-cli.exe`, the [CLI guide](CLI.md) and the [compression guide](COMPRESSION.md). The Windows executables are unsigned.
+**[Download the Windows x64 ZIP](https://github.com/AffordableData/DiskMiser/releases/latest)** from GitHub Releases. Extract the ZIP, then open `DiskMiser.exe`. The same folder contains `diskmiser-cli.exe`, the [CLI guide](CLI.md) and the [compression guide](COMPRESSION.md). The Windows executables are unsigned.
 
 From the extracted folder, start the desktop app at a specific path or list the three largest subfolders at each of three levels.
 
@@ -23,8 +25,8 @@ The progress bar estimates the share of directory branches scanned. It uses the 
 
 ## Find space
 
-- Larger rectangles represent more bytes. Colors separate groups. A brown corner means there is a reason to review the item.
-- Hover for the path and share of the current view. Click to select, double-click a folder to zoom, or right-click for actions. The breadcrumbs and back and forward arrows return to earlier folders.
+- Larger rectangles represent more bytes. Folders keep their colors as live updates resize and rearrange the map. A brown corner means there is a reason to review the item.
+- Hover or click to see the path and share of the current view. Double-click a folder to zoom in, middle-click to go back, or right-click for actions. Use the breadcrumbs to jump to a parent folder.
 - The map combines tiny entries. Switch to the list for individual items, including zero-byte files. The Contents search matches file and folder names throughout the scan.
 - **Cleanup** ranks possible build output, caches, old downloads, large old files, temporary files and Git checkouts by size. Use the filter to narrow the list. A name like `dist` can also hold the only copy of a release. Check before removing it.
 - Download and temporary file suggestions use modification age of at least 30 and 7 days respectively. Other old-file suggestions require at least 10 MiB and 365 days. Directory dates can change independently of files inside them. Parent and child suggestions can overlap.
@@ -79,6 +81,8 @@ A folder containing an ordinary Git repository can use this option. Its hidden `
 | Enter | Scan the typed path or zoom into a selected folder |
 | Backspace | Go up one folder |
 | Alt + Left or Right | Back or forward |
+| Middle mouse button | Back to the previous view |
+| Mouse Back or Forward button | Back or forward |
 | F5 | Rescan the full root |
 | Shift + F5 | Refresh the selection |
 | H | Hide selected files and folders |
@@ -170,7 +174,7 @@ On Windows x64 with the MSVC Rust toolchain, Python 3.11 or later and WinGet, ru
 
 ## Contributing
 
-Use [GitHub Issues](https://github.com/lighterjourneys/DiskMiser/issues) for bugs and feature requests. Include the operating system, DiskMiser version and steps to reproduce. Remove private paths, filenames and prompts from screenshots and logs. For file operations, reproduce with disposable data and include a regression test with your pull request.
+Use [GitHub Issues](https://github.com/AffordableData/DiskMiser/issues) for bugs and feature requests. Include the operating system, DiskMiser version and steps to reproduce. Remove private paths, filenames and prompts from screenshots and logs. For file operations, reproduce with disposable data and include a regression test with your pull request.
 
 ## License
 

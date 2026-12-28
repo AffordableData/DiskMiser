@@ -4,6 +4,26 @@ use egui_phosphor::regular as icon;
 use scan::{Id, bytes, date};
 use theme::*;
 
+// Keep drive roots absolute everywhere except the breadcrumb label.
+fn crumb(id: Id, name: &str) -> &str {
+    if id == 0
+        && matches!(name.as_bytes(), [letter, b':', b'\\' | b'/'] if letter.is_ascii_alphabetic())
+    {
+        &name[..2]
+    } else {
+        name
+    }
+}
+
+#[test]
+fn breadcrumb_shortens_only_drive_roots() {
+    assert_eq!(crumb(0, r"D:\"), "D:");
+    assert_eq!(crumb(0, "c:/"), "c:");
+    assert_eq!(crumb(0, "/"), "/");
+    assert_eq!(crumb(0, r"\\host\share\"), r"\\host\share\");
+    assert_eq!(crumb(1, "Projects"), "Projects");
+}
+
 pub(super) fn count(n: u64) -> String {
     let text = n.to_string();
     let mut out = String::new();
@@ -240,7 +260,7 @@ impl App {
                         .changed()
                     {
                         self.paused = !active;
-                        if active { self.refresh() } else { self.live = live::Live::default() }
+                        if active { self.refresh() } else { self.live.pause() }
                     }
                     if self.live.issue.is_some() && ui.link("Retry").clicked() {
                         self.refresh()
@@ -277,7 +297,7 @@ impl App {
                         self.folder,
                         (self.selected, &self.extra),
                         self.view == View::Cleanup,
-                        &self.live,
+                        &mut self.live,
                         &self.hidden,
                     );
                     if let Some(id) = hit {
@@ -426,6 +446,7 @@ impl App {
             .id_salt(scroll_id)
             .auto_shrink([false, false])
             .show_rows(ui, height, len, |ui, range| {
+                let view_key = self.live.palette.view(t, self.folder);
                 let mut anchor = self.selected;
                 while anchor != 0 && t.node(anchor).parent != self.folder {
                     anchor = t.node(anchor).parent
@@ -449,7 +470,11 @@ impl App {
                     if flash > 0. {
                         p.rect_filled(r, 5., blend(PAPER, Color32::from_rgb(255, 222, 102), flash));
                     }
-                    let color = COLORS[idx % COLORS.len()];
+                    let color = if n.parent == self.folder {
+                        self.live.palette.color(view_key, &n.name, 0, None).1
+                    } else {
+                        COLORS[idx % COLORS.len()]
+                    };
                     let at = r.min + vec2(6., 14.);
                     p.text(
                         at,
@@ -560,7 +585,8 @@ impl App {
                                 }));
                             }
                             let w = (width - 68.) / (ancestors.len().min(max) as f32);
-                            let s = t.node(id).name.to_string_lossy();
+                            let name = t.node(id).name.to_string_lossy();
+                            let s = crumb(id, &name);
                             let (r, res) = ui.allocate_exact_size(
                                 vec2(
                                     ui.painter()

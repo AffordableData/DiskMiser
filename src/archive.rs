@@ -18,6 +18,13 @@ use std::{
 };
 use zip::{CompressionMethod, ZipArchive, ZipWriter, write::SimpleFileOptions};
 
+#[cfg(test)]
+mod benchmark;
+mod verify;
+use verify::verify_zip;
+#[cfg(test)]
+mod verify_tests;
+
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum Stage {
     #[default]
@@ -140,8 +147,15 @@ fn open_source(n: &Node, path: &Path) -> io::Result<File> {
     Ok(file)
 }
 
-// Compare the actual directory listing to the scan, including entries the
-// scanner intentionally skipped. No link or inaccessible item is silently lost.
+fn order(t: &Tree, id: Id) -> impl Iterator<Item = Id> + '_ {
+    let mut stack = vec![id];
+    std::iter::from_fn(move || {
+        let i = stack.pop()?;
+        stack.extend(t.children(i).iter().rev());
+        Some(i)
+    })
+}
+
 fn visit<'a>(
     t: &'a Tree,
     id: Id,
@@ -152,49 +166,55 @@ fn visit<'a>(
     let base = src
         .parent()
         .ok_or_else(|| io::Error::other("Missing parent folder."))?;
-    let mut stack = vec![id];
-    while let Some(i) = stack.pop() {
+    for i in order(t, id) {
         progress.check()?;
         let path = t.path(i);
         let n = t.node(i);
-        let meta = fs::symlink_metadata(&path)?;
-        unchanged(n, &path, &meta)?;
-        if dunce::canonicalize(&path)? != path {
-            return Err(io::Error::other(format!(
-                "{} resolves to another location.",
-                path.display()
-            )));
-        }
+        let meta = inspect(t, i, &path, progress)?;
         let rel = path.strip_prefix(base).map_err(io::Error::other)?;
         let member = entry_name(rel, n.is_dir())?;
-        if n.is_dir() {
-            let mut children: HashSet<_> = t
-                .children(i)
-                .iter()
-                .map(|&c| t.node(c).name.as_ref())
-                .collect();
-            for entry in fs::read_dir(&path)? {
-                progress.check()?;
-                let entry = entry?;
-                if !children.remove(entry.file_name().as_os_str()) {
-                    return Err(io::Error::other(format!(
-                        "{} is a new or skipped entry. Links and special files cannot be archived.",
-                        entry.path().display()
-                    )));
-                }
-            }
-            if !children.is_empty() {
-                return Err(io::Error::other(format!(
-                    "{} changed since the scan.",
-                    path.display()
-                )));
-            }
-            stack.extend(t.children(i).iter().rev());
-        }
         process(n, &path, member, &meta)
             .map_err(|e| io::Error::other(format!("{} — {e}", path.display())))?;
     }
     Ok(())
+}
+
+// Compare the actual directory listing to the scan, including entries the
+// scanner intentionally skipped. No link or inaccessible item is silently lost.
+fn inspect(t: &Tree, i: Id, path: &Path, progress: &Progress) -> io::Result<Metadata> {
+    let n = t.node(i);
+    let meta = fs::symlink_metadata(path)?;
+    unchanged(n, path, &meta)?;
+    if dunce::canonicalize(path)? != path {
+        return Err(io::Error::other(format!(
+            "{} resolves to another location.",
+            path.display()
+        )));
+    }
+    if n.is_dir() {
+        let mut children: HashSet<_> = t
+            .children(i)
+            .iter()
+            .map(|&c| t.node(c).name.as_ref())
+            .collect();
+        for entry in fs::read_dir(path)? {
+            progress.check()?;
+            let entry = entry?;
+            if !children.remove(entry.file_name().as_os_str()) {
+                return Err(io::Error::other(format!(
+                    "{} is a new or skipped entry. Links and special files cannot be archived.",
+                    entry.path().display()
+                )));
+            }
+        }
+        if !children.is_empty() {
+            return Err(io::Error::other(format!(
+                "{} changed since the scan.",
+                path.display()
+            )));
+        }
+    }
+    Ok(meta)
 }
 
 fn options(meta: &Metadata) -> SimpleFileOptions {
@@ -334,7 +354,7 @@ fn flush_batch<W: Write + Seek>(
     Ok(())
 }
 
-fn write_and_verify(
+fn write_zip(
     t: &Tree,
     id: Id,
     temp: &mut tempfile::NamedTempFile,
@@ -382,47 +402,7 @@ fn write_and_verify(
     flush_batch(&mut zip, &pending, p, &mut buf)?;
     p.begin(Stage::Finishing)?;
     zip.finish()?.flush()?;
-    temp.as_file().sync_all()?;
-    p.begin(Stage::Verifying)?;
-    let mut zip = ZipArchive::new(BufReader::new(temp.reopen()?))?;
-    let mut decoded = vec![0; buf.len()];
-    let mut index = 0;
-    visit(t, id, p, |n, path, name, _| {
-        let mut entry = zip.by_index(index)?;
-        index += 1;
-        if entry.name() != name
-            || entry.is_dir() != n.is_dir()
-            || entry.size() != if n.is_dir() { 0 } else { n.size }
-        {
-            return Err(io::Error::other("Archive entry does not match source."));
-        }
-        if !n.is_dir() {
-            let mut file = open_source(n, path)?;
-            loop {
-                p.check()?;
-                let read = file.read(&mut buf)?;
-                if read == 0 {
-                    break;
-                }
-                entry.read_exact(&mut decoded[..read])?;
-                if decoded[..read] != buf[..read] {
-                    return Err(io::Error::other("Archive contents differ from source."));
-                }
-                p.done.fetch_add(read as u64, Relaxed);
-            }
-            unchanged(n, path, &file.metadata()?)?;
-            p.files.fetch_add(1, Relaxed);
-        }
-        // zip checks the CRC upon the final read that returns EOF.
-        if entry.read(&mut buf[..1])? != 0 {
-            return Err(io::Error::other("Extra data in archive."));
-        }
-        Ok(())
-    })?;
-    if index != zip.len() {
-        return Err(io::Error::other("Unexpected extra archive entries."));
-    }
-    p.check()
+    temp.as_file().sync_all()
 }
 
 /// The caller obtains explicit confirmation for recycling. No path in this
@@ -487,7 +467,9 @@ fn create_with(
         .tempfile_in(parent)
         .map_err(|e| e.to_string())?;
     *progress.temp_path.lock().unwrap() = Some(temp.path().to_owned());
-    write_and_verify(t, id, &mut temp, mode, progress)
+    write_zip(t, id, &mut temp, mode, progress)
+        .and_then(|()| progress.begin(Stage::Verifying))
+        .and_then(|()| verify_zip(t, id, &temp, progress))
         .map_err(|e| format!("Archive not published. {e}"))?;
     let output = temp
         .persist_noclobber(&dest)

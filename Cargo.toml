@@ -1,11 +1,11 @@
 [package]
 name = "diskmiser"
-version = "0.7.0"
+version = "0.7.3"
 default-run = "diskmiser"
 edition = "2024"
 description = "An interactive treemap and worktree inspector for local storage"
 license = "MIT"
-repository = "https://github.com/lighterjourneys/DiskMiser"
+repository = "https://github.com/AffordableData/DiskMiser"
 readme = "README.md"
 
 [[bin]]
@@ -29,7 +29,7 @@ clap = { version = "4", features = ["derive"] }
 globset = "0.4"
 notify = { version = "8.2", optional = true }
 zip = { optional = true, version = "6", default-features = false, features = ["deflate-flate2"] }
-flate2 = { version = "1", optional = true }
+flate2 = { version = "1", optional = true, features = ["zlib-rs"] }
 tempfile = { version = "3", optional = true }
 eframe = { optional = true, version = "0.33.3", default-features = false, features = ["default_fonts", "glow", "wayland", "x11"] }
 egui-phosphor = { version = "0.11", optional = true }
